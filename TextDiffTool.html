@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Text Diff Tool — Lumiidev</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:           #f5f6fa;
+    --surface:      #ffffff;
+    --border:       #e1e4ed;
+    --text:         #1a1d2e;
+    --muted:        #6b7280;
+    --accent:       #4f46e5;
+    --accent-light: #eef2ff;
+    --add-bg:       #d1fae5;
+    --add-text:     #065f46;
+    --add-num-bg:   #a7f3d0;
+    --del-bg:       #fee2e2;
+    --del-text:     #991b1b;
+    --del-num-bg:   #fca5a5;
+    --empty-bg:     #f3f4f8;
+    --unchanged:    #374151;
+    --radius:       10px;
+    --shadow:       0 1px 4px rgba(0,0,0,0.08);
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 24px 16px 60px;
+  }
+
+  header { max-width: 1320px; margin: 0 auto 22px; }
+  header h1 { font-size: 1.5rem; font-weight: 700; color: var(--accent); letter-spacing: -0.02em; }
+  header p  { color: var(--muted); font-size: 0.84rem; margin-top: 4px; }
+
+  .main { max-width: 1320px; margin: 0 auto; display: flex; flex-direction: column; gap: 15px; }
+
+  /* ── Options bar ── */
+  .options-bar {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 11px 18px; box-shadow: var(--shadow);
+    display: flex; flex-wrap: wrap; gap: 20px; align-items: center;
+  }
+  .opt-group { display: flex; align-items: center; gap: 9px; }
+  .opt-label { font-size: 0.72rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.07em; }
+  .seg { display: flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+  .seg button {
+    background: none; border: none; padding: 5px 13px;
+    font-size: 0.81rem; font-weight: 500; cursor: pointer; color: var(--muted);
+    transition: background .13s, color .13s;
+  }
+  .seg button.active { background: var(--accent); color: #fff; }
+  .toggle-label {
+    display: flex; align-items: center; gap: 7px;
+    font-size: 0.81rem; color: var(--muted); cursor: pointer;
+  }
+  .toggle-label input[type=checkbox] { width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer; }
+
+  /* ── Input panels ── */
+  .inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 700px) { .inputs { grid-template-columns: 1fr; } }
+
+  .panel {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow);
+    display: flex; flex-direction: column;
+  }
+  .panel-header {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 9px 14px; border-bottom: 1px solid var(--border); background: #fafbfc;
+  }
+  .panel-header h2 { font-size: 0.77rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); }
+  .count-badge { font-size: 0.71rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+  textarea {
+    width: 100%; min-height: 200px; border: none; resize: vertical;
+    padding: 12px 14px; font-family: 'SFMono-Regular','Consolas','Menlo',monospace;
+    font-size: 0.79rem; line-height: 1.65; color: var(--text); background: var(--surface); outline: none;
+  }
+  textarea:focus { background: #fdfdff; box-shadow: inset 0 0 0 2px var(--accent-light); }
+
+  /* ── Buttons ── */
+  .actions { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 8px 15px; border-radius: 7px; font-size: 0.83rem; font-weight: 600;
+    cursor: pointer; border: 1px solid transparent;
+    transition: background .13s, transform .08s;
+  }
+  .btn:active { transform: scale(0.97); }
+  .btn-primary   { background: var(--accent); color: #fff; border-color: var(--accent); box-shadow: 0 2px 8px rgba(79,70,229,.22); }
+  .btn-primary:hover { background: #4338ca; }
+  .btn-secondary { background: var(--surface); color: var(--text); border-color: var(--border); }
+  .btn-secondary:hover { background: var(--bg); }
+  .btn-ghost { background: transparent; color: var(--muted); border-color: var(--border); }
+  .btn-ghost:hover { background: var(--bg); color: var(--text); }
+  .btn-accept-all { background: #059669; color: #fff; border-color: #059669; }
+  .btn-accept-all:hover { background: #047857; }
+  .btn:disabled { opacity: 0.38; cursor: not-allowed; pointer-events: none; }
+
+  /* ── Validation ── */
+  .validation-msg {
+    background: #fffbeb; border: 1px solid #fcd34d; border-radius: 7px;
+    padding: 9px 14px; font-size: 0.82rem; color: #92400e; display: none;
+  }
+
+  /* ── Stats bar ── */
+  .stats-bar {
+    display: none; background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 11px 18px; box-shadow: var(--shadow);
+    gap: 26px; flex-wrap: wrap; align-items: center;
+  }
+  .stat { display: flex; flex-direction: column; gap: 1px; }
+  .stat-label { font-size: 0.67rem; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); font-weight: 700; }
+  .stat-value { font-size: 1.02rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .stat-value.add   { color: #059669; }
+  .stat-value.del   { color: #dc2626; }
+  .stat-value.unch  { color: var(--muted); }
+  .stat-value.total { color: var(--accent); }
+
+  /* ── Output panel ── */
+  .output-panel {
+    display: none; background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow);
+  }
+  .output-header {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 9px 16px; border-bottom: 1px solid var(--border); background: #fafbfc;
+    flex-wrap: wrap; gap: 8px;
+  }
+  .output-header h2 { font-size: 0.77rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); }
+  .output-actions { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+  .copy-confirm { font-size: 0.72rem; color: #059669; font-weight: 700; opacity: 0; transition: opacity .3s; }
+  .copy-confirm.show { opacity: 1; }
+
+  /* ══════════════════════════════════════════════
+     SPLIT DIFF TABLE  (git-style)
+  ══════════════════════════════════════════════ */
+  .diff-wrap { overflow-x: auto; }
+
+  .diff-table {
+    width: 100%; border-collapse: collapse;
+    font-family: 'SFMono-Regular','Consolas','Menlo',monospace;
+    font-size: 0.77rem; line-height: 1.55;
+    table-layout: auto;
+  }
+
+  .diff-table thead tr { background: #f3f4f8; border-bottom: 2px solid var(--border); }
+  .diff-table thead th {
+    padding: 6px 10px; text-align: left;
+    font-size: 0.71rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.07em; color: var(--muted);
+  }
+  .diff-table thead .th-num { text-align: right; width: 44px; }
+  .diff-table thead .th-gut { text-align: center; width: 58px; }
+
+  /* Base cell resets */
+  .diff-table td { padding: 0; vertical-align: top; border: none; }
+
+  /* Line number column */
+  .td-num {
+    text-align: right; padding: 2px 8px 2px 4px;
+    color: #9ca3af; font-size: 0.7rem;
+    user-select: none; white-space: nowrap; width: 44px;
+    border-right: 1px solid var(--border);
+    vertical-align: middle;
+  }
+
+  /* Content column */
+  .td-content {
+    padding: 2px 10px 2px 6px;
+    white-space: pre-wrap; word-break: break-all;
+    vertical-align: top; width: 50%;
+  }
+
+  /* Gutter column (accept buttons) */
+  .td-gutter {
+    text-align: center; vertical-align: middle;
+    padding: 2px 4px; width: 58px;
+    background: #f3f4f8;
+    border-left: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+  }
+
+  /* Equal rows */
+  .row-eq-num  { background: #fafbfc; }
+  .row-eq-con  { color: var(--unchanged); background: #fff; }
+
+  /* Deleted rows (A side) */
+  .row-del-num { background: var(--del-num-bg); color: #7f1d1d; }
+  .row-del-con { background: var(--del-bg); color: var(--del-text); }
+  .row-del-con::before { content: '−\00a0'; color: #dc2626; font-weight: 700; }
+
+  /* Inserted rows (B side) */
+  .row-ins-num { background: var(--add-num-bg); color: #064e3b; }
+  .row-ins-con { background: var(--add-bg); color: var(--add-text); }
+  .row-ins-con::before { content: '+\00a0'; color: #059669; font-weight: 700; }
+
+  /* Empty placeholder (padding side of an unequal hunk) */
+  .row-empty-num { background: var(--empty-bg); }
+  .row-empty-con { background: var(--empty-bg); }
+
+  /* Hunk separator */
+  .hunk-sep td {
+    background: var(--accent-light); color: var(--accent);
+    font-size: 0.71rem; font-weight: 600; letter-spacing: 0.03em;
+    padding: 3px 10px; text-align: center;
+    border-top: 1px solid #c7d2fe; border-bottom: 1px solid #c7d2fe;
+  }
+
+  /* Accept button */
+  .accept-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 2px;
+    background: #059669; color: #fff; border: none; border-radius: 5px;
+    padding: 4px 8px; font-size: 0.69rem; font-weight: 700; cursor: pointer;
+    white-space: nowrap; box-shadow: 0 1px 3px rgba(0,0,0,.18);
+    transition: background .12s, transform .08s;
+    line-height: 1;
+  }
+  .accept-btn:hover  { background: #047857; }
+  .accept-btn:active { transform: scale(0.95); }
+
+  /* ══════════════════════════════════════════════
+     INLINE diff (word mode)
+  ══════════════════════════════════════════════ */
+  .inline-body {
+    padding: 16px 20px;
+    font-family: 'SFMono-Regular','Consolas','Menlo',monospace;
+    font-size: 0.79rem; line-height: 1.7;
+    white-space: pre-wrap; word-break: break-word;
+  }
+  .diff-add { background: var(--add-bg); color: var(--add-text); border-radius: 3px; padding: 0 2px; }
+  .diff-del { background: var(--del-bg); color: var(--del-text); text-decoration: line-through; border-radius: 3px; padding: 0 2px; }
+
+  .empty-state { color: var(--muted); font-style: italic; font-size: 0.81rem; padding: 20px 0; display: block; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Text Diff Tool</h1>
+  <p>Compare two blocks of text and review changes — Lumiidev Pty Ltd &nbsp;&middot;&nbsp; <kbd>Ctrl+Enter</kbd> to compare</p>
+</header>
+
+<div class="main">
+
+  <!-- Options bar -->
+  <div class="options-bar">
+    <div class="opt-group">
+      <span class="opt-label">View</span>
+      <div class="seg">
+        <button id="viewSplit"  class="active" onclick="setView('split')">Split (git)</button>
+        <button id="viewInline"               onclick="setView('inline')">Inline (word)</button>
+      </div>
+    </div>
+    <div class="opt-group">
+      <label class="toggle-label" for="chkUnchanged">
+        <input type="checkbox" id="chkUnchanged" checked onchange="redraw()">
+        Show unchanged lines
+      </label>
+    </div>
+    <div class="opt-group" id="ctxGroup">
+      <span class="opt-label">Context</span>
+      <div class="seg">
+        <button id="ctx3"   class="active" onclick="setCtx(3)">3</button>
+        <button id="ctx5"                  onclick="setCtx(5)">5</button>
+        <button id="ctxAll"                onclick="setCtx(1e9)">All</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Inputs -->
+  <div class="inputs">
+    <div class="panel">
+      <div class="panel-header">
+        <h2>Original &mdash; Version A</h2>
+        <span class="count-badge" id="countA">0 words &middot; 0 lines</span>
+      </div>
+      <textarea id="textA" placeholder="Paste your original text here…" oninput="updateCount('A')" spellcheck="false"></textarea>
+    </div>
+    <div class="panel">
+      <div class="panel-header">
+        <h2>Modified &mdash; Version B</h2>
+        <span class="count-badge" id="countB">0 words &middot; 0 lines</span>
+      </div>
+      <textarea id="textB" placeholder="Paste your modified text here…" oninput="updateCount('B')" spellcheck="false"></textarea>
+    </div>
+  </div>
+
+  <!-- Actions -->
+  <div class="actions">
+    <button class="btn btn-primary" onclick="runDiff()">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+      Compare
+    </button>
+    <button class="btn btn-secondary" onclick="swapTexts()">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 16V4m0 0L3 8m4-4 4 4"/><path d="M17 8v12m0 0 4-4m-4 4-4-4"/></svg>
+      Swap
+    </button>
+    <button class="btn btn-ghost" onclick="clearAll()">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M19 6l-1 14H6L5 6M10 11v6M14 11v6M9 6V4h6v2"/></svg>
+      Clear
+    </button>
+    <span style="width:1px;background:var(--border);height:22px;display:inline-block;margin:0 2px;"></span>
+    <button class="btn btn-ghost" id="btnUndo" onclick="undo()" disabled title="Undo (Ctrl+Z)">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+      Undo
+    </button>
+    <button class="btn btn-ghost" id="btnRedo" onclick="redo()" disabled title="Redo (Ctrl+Y)">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>
+      Redo
+    </button>
+  </div>
+
+  <!-- Validation -->
+  <div class="validation-msg" id="validMsg"></div>
+
+  <!-- Stats -->
+  <div class="stats-bar" id="statsBar">
+    <div class="stat"><span class="stat-label">Additions</span><span class="stat-value add"   id="sAdd">0</span></div>
+    <div class="stat"><span class="stat-label">Deletions</span><span class="stat-value del"   id="sDel">0</span></div>
+    <div class="stat"><span class="stat-label">Unchanged</span><span class="stat-value unch"  id="sUnch">0</span></div>
+    <div class="stat"><span class="stat-label">Hunks</span>    <span class="stat-value total" id="sHunks">0</span></div>
+    <div class="stat" style="margin-left:auto;"><span class="stat-label">Similarity</span><span class="stat-value total" id="sSim">—</span></div>
+  </div>
+
+  <!-- Output -->
+  <div class="output-panel" id="outputPanel">
+    <div class="output-header">
+      <h2 id="outputTitle">Split Diff</h2>
+      <div class="output-actions">
+        <span class="copy-confirm" id="copyConfirm">✓ Copied!</span>
+        <button class="btn btn-accept-all" id="btnAcceptAll" onclick="acceptAll()" style="display:none;">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+          Accept All
+        </button>
+        <button class="btn btn-secondary" onclick="copyDiff()">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          Copy
+        </button>
+      </div>
+    </div>
+    <div class="diff-wrap" id="outputBody"></div>
+  </div>
+
+</div><!-- /main -->
+
+<script>
+// ═══════════════════════════════════════════════════════════════════════════════
+// State
+// ═══════════════════════════════════════════════════════════════════════════════
+let viewMode     = 'split';
+let ctxLines     = 3;          // unchanged context lines to show around a change hunk
+let storedHunks  = [];         // built by buildHunks(); used by accept functions
+
+// ── Undo / Redo ──────────────────────────────────────────────────────────────
+// history[historyIdx] = the state currently shown in the textareas (after each mutation).
+// undo() moves the pointer back; redo() moves it forward.
+let history    = [];   // Array<{textA:string, textB:string}>
+let historyIdx = -1;   // -1 = empty
+
+const getA = () => document.getElementById('textA').value;
+const getB = () => document.getElementById('textB').value;
+
+/**
+ * Must be called BEFORE making a mutation (accept, swap).
+ * Ensures the pre-mutation state is stored as history[0] if the stack is fresh.
+ */
+function initHistory() {
+  if (historyIdx === -1) {
+    history    = [{ textA: getA(), textB: getB() }];
+    historyIdx = 0;
+  }
+}
+
+/**
+ * Must be called AFTER a mutation has been applied to the textareas.
+ * Pushes the new (post-mutation) state and advances the pointer.
+ * Truncates any redo future first.
+ */
+function commitChange() {
+  history    = history.slice(0, historyIdx + 1);
+  history.push({ textA: getA(), textB: getB() });
+  historyIdx = history.length - 1;
+  updateUndoRedoBtns();
+}
+
+function applySnapshot(snap) {
+  document.getElementById('textA').value = snap.textA;
+  document.getElementById('textB').value = snap.textB;
+  updateCount('A');
+  updateCount('B');
+  runDiff();                 // re-diff without touching history
+  updateUndoRedoBtns();
+}
+
+function undo() {
+  if (historyIdx <= 0) return;
+  historyIdx--;
+  applySnapshot(history[historyIdx]);
+}
+
+function redo() {
+  if (historyIdx >= history.length - 1) return;
+  historyIdx++;
+  applySnapshot(history[historyIdx]);
+}
+
+function updateUndoRedoBtns() {
+  document.getElementById('btnUndo').disabled = historyIdx <= 0;
+  document.getElementById('btnRedo').disabled = historyIdx >= history.length - 1;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// Helpers
+// ═══════════════════════════════════════════════════════════════════════════════
+const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+function updateCount(side) {
+  const t  = document.getElementById('text' + side).value;
+  const w  = t.trim() === '' ? 0 : t.trim().split(/\s+/).length;
+  const l  = t === '' ? 0 : t.split('\n').length;
+  document.getElementById('count' + side).textContent =
+    `${w.toLocaleString()} words · ${l.toLocaleString()} lines`;
+}
+
+function setView(v) {
+  viewMode = v;
+  document.getElementById('viewSplit').classList.toggle('active',  v === 'split');
+  document.getElementById('viewInline').classList.toggle('active', v === 'inline');
+  document.getElementById('ctxGroup').style.display = v === 'split' ? 'flex' : 'none';
+  if (storedHunks.length) redraw();
+}
+
+function setCtx(n) {
+  ctxLines = n;
+  document.querySelectorAll('#ctx3,#ctx5,#ctxAll').forEach(b => b.classList.remove('active'));
+  if (n === 3) document.getElementById('ctx3').classList.add('active');
+  else if (n === 5) document.getElementById('ctx5').classList.add('active');
+  else document.getElementById('ctxAll').classList.add('active');
+  if (storedHunks.length) redraw();
+}
+
+function swapTexts() {
+  initHistory();
+  const a = document.getElementById('textA'), b = document.getElementById('textB');
+  [a.value, b.value] = [b.value, a.value];
+  commitChange();
+  updateCount('A'); updateCount('B');
+  if (storedHunks.length) runDiff();
+}
+
+function clearAll() {
+  document.getElementById('textA').value = '';
+  document.getElementById('textB').value = '';
+  updateCount('A'); updateCount('B');
+  document.getElementById('validMsg').style.display    = 'none';
+  document.getElementById('statsBar').style.display    = 'none';
+  document.getElementById('outputPanel').style.display = 'none';
+  document.getElementById('outputBody').innerHTML      = '';
+  storedHunks = [];
+  history     = [];
+  historyIdx  = -1;
+  updateUndoRedoBtns();
+}
+
+const showValid = msg => { const el = document.getElementById('validMsg'); el.textContent = msg; el.style.display = 'block'; };
+const hideValid = ()  => { document.getElementById('validMsg').style.display = 'none'; };
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// LCS diff engine — operates on any token array
+// ═══════════════════════════════════════════════════════════════════════════════
+function lcsDiff(a, b) {
+  const m = a.length, n = b.length;
+  const dp = new Int32Array((m + 1) * (n + 1));
+  for (let i = m - 1; i >= 0; i--) {
+    for (let j = n - 1; j >= 0; j--) {
+      dp[i*(n+1)+j] = a[i] === b[j]
+        ? dp[(i+1)*(n+1)+(j+1)] + 1
+        : Math.max(dp[(i+1)*(n+1)+j], dp[i*(n+1)+(j+1)]);
+    }
+  }
+  const ops = [];
+  let i = 0, j = 0;
+  while (i < m && j < n) {
+    if (a[i] === b[j]) { ops.push({ type:'equal',  value:a[i] }); i++; j++; }
+    else if (dp[(i+1)*(n+1)+j] >= dp[i*(n+1)+(j+1)]) { ops.push({ type:'delete', value:a[i] }); i++; }
+    else { ops.push({ type:'insert', value:b[j] }); j++; }
+  }
+  while (i < m) ops.push({ type:'delete', value:a[i++] });
+  while (j < n) ops.push({ type:'insert', value:b[j++] });
+  return ops;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// Build structured hunk list from line-level ops
+// Returns:
+//   { type:'equal',  text, aIdx, bIdx }               — one per equal line
+//   { type:'change', aLines[], bLines[], aStart, bStart, id }  — one per change block
+// ═══════════════════════════════════════════════════════════════════════════════
+function buildHunks(ops) {
+  const hunks = [];
+  let aIdx = 0, bIdx = 0, changeId = 0, i = 0;
+  while (i < ops.length) {
+    if (ops[i].type === 'equal') {
+      hunks.push({ type:'equal', text:ops[i].value, aIdx:aIdx++, bIdx:bIdx++ });
+      i++;
+    } else {
+      const aStart = aIdx, bStart = bIdx;
+      const aLines = [], bLines = [];
+      while (i < ops.length && ops[i].type !== 'equal') {
+        if (ops[i].type === 'delete') { aLines.push(ops[i].value); aIdx++; }
+        else                          { bLines.push(ops[i].value); bIdx++; }
+        i++;
+      }
+      hunks.push({ type:'change', aLines, bLines, aStart, bStart, id: changeId++ });
+    }
+  }
+  return hunks;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// Accept functions
+// ═══════════════════════════════════════════════════════════════════════════════
+function acceptHunk(hunkId) {
+  const hunk = storedHunks.find(h => h.type === 'change' && h.id === hunkId);
+  if (!hunk) return;
+  initHistory();                               // save pre-change state
+  const ta = document.getElementById('textA');
+  const lines = ta.value.split('\n');
+  lines.splice(hunk.aStart, hunk.aLines.length, ...hunk.bLines);
+  ta.value = lines.join('\n');
+  commitChange();                              // save post-change state
+  updateCount('A');
+  runDiff();
+}
+
+function acceptAll() {
+  initHistory();                               // save pre-change state
+  const changes = storedHunks.filter(h => h.type === 'change').reverse();
+  const ta = document.getElementById('textA');
+  const lines = ta.value.split('\n');
+  for (const hunk of changes) {
+    lines.splice(hunk.aStart, hunk.aLines.length, ...hunk.bLines);
+  }
+  ta.value = lines.join('\n');
+  commitChange();                              // save post-change state
+  updateCount('A');
+  runDiff();
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// Main: run diff
+// ═══════════════════════════════════════════════════════════════════════════════
+function runDiff() {
+  const textA = document.getElementById('textA').value;
+  const textB = document.getElementById('textB').value;
+  hideValid();
+
+  if (textA.trim() === '' && textB.trim() === '') {
+    showValid('Please enter text in at least one panel before comparing.');
+    return;
+  }
+
+  const ops   = lcsDiff(textA.split('\n'), textB.split('\n'));
+  storedHunks = buildHunks(ops);
+
+  // Stats
+  const changes = storedHunks.filter(h => h.type === 'change');
+  const adds    = changes.reduce((s, h) => s + h.bLines.length, 0);
+  const dels    = changes.reduce((s, h) => s + h.aLines.length, 0);
+  const unch    = storedHunks.filter(h => h.type === 'equal').length;
+  const total   = adds + dels + unch;
+
+  document.getElementById('sAdd').textContent   = adds.toLocaleString();
+  document.getElementById('sDel').textContent   = dels.toLocaleString();
+  document.getElementById('sUnch').textContent  = unch.toLocaleString();
+  document.getElementById('sHunks').textContent = changes.length.toLocaleString();
+  document.getElementById('sSim').textContent   = total > 0 ? Math.round(unch / total * 100) + '%' : '100%';
+  document.getElementById('statsBar').style.display = 'flex';
+  document.getElementById('btnAcceptAll').style.display = changes.length > 0 ? '' : 'none';
+
+  redraw();
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// Redraw (view/context change without re-running LCS)
+// ═══════════════════════════════════════════════════════════════════════════════
+function redraw() {
+  if (!storedHunks.length) return;
+  const showUnchanged = document.getElementById('chkUnchanged').checked;
+  if (viewMode === 'split') {
+    document.getElementById('outputTitle').textContent = 'Split Diff';
+    renderSplitDiff(storedHunks, showUnchanged);
+  } else {
+    document.getElementById('outputTitle').textContent = 'Inline Diff (word-level)';
+    renderInlineDiff();
+  }
+  document.getElementById('outputPanel').style.display = 'block';
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// Render: git-style split diff
+// ═══════════════════════════════════════════════════════════════════════════════
+function renderSplitDiff(hunks, showUnchanged) {
+  // ── Determine which equal hunks (by index in `hunks`) are "near" a change ──
+  // We track the "equal line counter" for each equal hunk.
+  // An equal hunk at position i is near a change if:
+  //   - there is a change at i-1 and this line is within the first `ctxLines`
+  //   - there is a change at i+1 and this line is within the last `ctxLines`
+  // Since each equal hunk is exactly ONE line, we just need to know whether
+  // adjacent hunks are changes.
+  //
+  // We'll build an array of "visible equal hunk indices" using a sliding window.
+
+  // Build an array marking each hunk as change or equal
+  const isChange = hunks.map(h => h.type === 'change');
+
+  // For each equal hunk index, decide whether to show it
+  function shouldShowEqualHunk(idx) {
+    if (!showUnchanged) return false;
+    if (ctxLines >= 1e8) return true;
+    // Count distance to nearest preceding change hunk
+    let distBefore = Infinity;
+    for (let k = idx - 1; k >= 0; k--) {
+      if (isChange[k]) { distBefore = idx - k; break; }
+      if (isChange[k]) break;
+    }
+    // Count distance to nearest following change hunk
+    let distAfter = Infinity;
+    for (let k = idx + 1; k < hunks.length; k++) {
+      if (isChange[k]) { distAfter = k - idx; break; }
+    }
+    return distBefore <= ctxLines || distAfter <= ctxLines;
+  }
+
+  let html = `<table class="diff-table">
+  <colgroup>
+    <col style="width:44px"><col>
+    <col style="width:58px">
+    <col style="width:44px"><col>
+  </colgroup>
+  <thead><tr>
+    <th class="th-num">#</th><th>Original (A)</th>
+    <th class="th-gut"></th>
+    <th class="th-num">#</th><th>Modified (B)</th>
+  </tr></thead>
+  <tbody>`;
+
+  let pendingSep = false; // whether to emit a "…" separator before the next visible row
+
+  hunks.forEach((hunk, hunkIdx) => {
+    if (hunk.type === 'equal') {
+      const show = shouldShowEqualHunk(hunkIdx);
+      if (!show) { pendingSep = true; return; }
+      if (pendingSep) {
+        html += `<tr class="hunk-sep"><td colspan="5">……</td></tr>`;
+        pendingSep = false;
+      }
+      const an = hunk.aIdx + 1, bn = hunk.bIdx + 1;
+      html += `<tr>
+        <td class="td-num row-eq-num">${an}</td>
+        <td class="td-content row-eq-con">${esc(hunk.text)}</td>
+        <td class="td-gutter"></td>
+        <td class="td-num row-eq-num">${bn}</td>
+        <td class="td-content row-eq-con">${esc(hunk.text)}</td>
+      </tr>`;
+
+    } else {
+      // Change hunk
+      if (pendingSep) {
+        html += `<tr class="hunk-sep"><td colspan="5">……</td></tr>`;
+        pendingSep = false;
+      }
+      const { aLines, bLines, aStart, bStart, id } = hunk;
+      const rows = Math.max(aLines.length, bLines.length);
+      let an = aStart + 1, bn = bStart + 1;
+
+      for (let r = 0; r < rows; r++) {
+        const hasA = r < aLines.length;
+        const hasB = r < bLines.length;
+
+        const aN = hasA ? `<td class="td-num row-del-num">${an++}</td>`
+                        : `<td class="td-num row-empty-num"></td>`;
+        const aC = hasA ? `<td class="td-content row-del-con">${esc(aLines[r])}</td>`
+                        : `<td class="td-content row-empty-con"></td>`;
+        const bN = hasB ? `<td class="td-num row-ins-num">${bn++}</td>`
+                        : `<td class="td-num row-empty-num"></td>`;
+        const bC = hasB ? `<td class="td-content row-ins-con">${esc(bLines[r])}</td>`
+                        : `<td class="td-content row-empty-con"></td>`;
+
+        // Accept button: first row only, spans all rows in this hunk via rowspan
+        const gut = r === 0
+          ? `<td class="td-gutter" rowspan="${rows}"><button class="accept-btn" onclick="acceptHunk(${id})" title="Apply B→A">→ Accept</button></td>`
+          : '';
+
+        html += `<tr>${aN}${aC}${gut}${bN}${bC}</tr>`;
+      }
+    }
+  });
+
+  html += `</tbody></table>`;
+  document.getElementById('outputBody').innerHTML = html;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// Render: inline word diff
+// ═══════════════════════════════════════════════════════════════════════════════
+function renderInlineDiff() {
+  const textA = document.getElementById('textA').value;
+  const textB = document.getElementById('textB').value;
+  const showUnchanged = document.getElementById('chkUnchanged').checked;
+
+  const ops = lcsDiff(textA.split(/(\s+)/), textB.split(/(\s+)/));
+  let html = '';
+  for (const op of ops) {
+    const v = esc(op.value);
+    if      (op.type === 'equal')  { if (showUnchanged) html += v; }
+    else if (op.type === 'insert') html += `<span class="diff-add">${v}</span>`;
+    else                           html += `<span class="diff-del">${v}</span>`;
+  }
+  if (!html) html = '<span class="empty-state">Texts are identical — no differences found.</span>';
+  document.getElementById('outputBody').innerHTML = `<div class="inline-body">${html}</div>`;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// Copy diff
+// ═══════════════════════════════════════════════════════════════════════════════
+function copyDiff() {
+  const el   = document.getElementById('outputBody');
+  const text = el.innerText || el.textContent;
+  const conf = document.getElementById('copyConfirm');
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => flash(conf));
+  } else {
+    const r = document.createRange(); r.selectNodeContents(el);
+    const s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+    try { document.execCommand('copy'); s.removeAllRanges(); flash(conf); }
+    catch { alert('Copy failed — please select and copy manually.'); }
+  }
+}
+
+function flash(el) { el.classList.add('show'); setTimeout(() => el.classList.remove('show'), 2000); }
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// Init
+// ═══════════════════════════════════════════════════════════════════════════════
+updateCount('A');
+updateCount('B');
+document.addEventListener('keydown', e => {
+  const inTextarea = document.activeElement.tagName === 'TEXTAREA';
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+    e.preventDefault(); runDiff();
+  }
+  // Undo/Redo — only when not typing in a textarea (avoid clobbering native text undo)
+  if (!inTextarea) {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.key === 'z' && e.shiftKey))) { e.preventDefault(); redo(); }
+  }
+});
+</script>
+</body>
+</html>
